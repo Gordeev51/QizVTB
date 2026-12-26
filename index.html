@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ВТБ • Классика вдохновляет — Новогодний квиз</title>
+  <!-- MQTT для мгновенной синхронизации телефонов гостей и пульта оператора без сервера -->
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <!-- Генератор QR-кода для экрана зала -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --vtb-dark: #06122e;
@@ -12,10 +16,14 @@
       --vtb-cyan-glow: rgba(0, 170, 255, 0.45);
       --gold: #f5c542;
       --gold-soft: #ffe28a;
-      --card-bg: rgba(10, 24, 62, 0.82);
+      --silver: #d8e2f0;
+      --bronze: #e09858;
+      --card-bg: rgba(10, 24, 62, 0.84);
       --border-glass: rgba(0, 170, 255, 0.35);
       --text-main: #ffffff;
       --text-muted: #b8c9ea;
+      --green: #22c55e;
+      --red: #ef4444;
     }
 
     * {
@@ -38,7 +46,6 @@
       padding: 16px;
     }
 
-    /* Animated golden sparkles */
     #sparkles {
       position: fixed;
       inset: 0;
@@ -46,7 +53,6 @@
       z-index: 0;
     }
 
-    /* Subtle viewfinder frame matching event visual */
     .viewfinder {
       position: fixed;
       inset: 10px;
@@ -90,6 +96,12 @@
       max-width: 520px;
       position: relative;
       z-index: 5;
+    }
+    .app-container.wide {
+      max-width: 1080px;
+    }
+    .app-container.screen-mode {
+      max-width: 1200px;
     }
 
     .brand-header {
@@ -207,9 +219,7 @@
       line-height: 1.2;
     }
 
-    .input-group {
-      margin-bottom: 16px;
-    }
+    .input-group { margin-bottom: 16px; }
     .input-group label {
       display: block;
       font-size: 13px;
@@ -226,40 +236,53 @@
       color: #fff;
       font-size: 16px;
       outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
     }
     .input-group input:focus {
       border-color: var(--vtb-cyan);
       box-shadow: 0 0 0 3px rgba(0, 170, 255, 0.2);
     }
 
+    .btn {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn:active { transform: scale(0.98); }
+
     .btn-primary {
       width: 100%;
       padding: 15px 20px;
-      border: none;
       border-radius: 14px;
       background: linear-gradient(135deg, #0088ff 0%, #0052cc 100%);
       color: #fff;
       font-size: 16px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      cursor: pointer;
       box-shadow: 0 8px 24px rgba(0, 136, 255, 0.4);
-      transition: transform 0.15s, box-shadow 0.15s;
     }
-    .btn-primary:active { transform: scale(0.98); }
 
-    .btn-secondary {
-      width: 100%;
-      padding: 12px 16px;
-      border: 1px solid rgba(245, 197, 66, 0.45);
-      border-radius: 12px;
-      background: rgba(245, 197, 66, 0.1);
-      color: var(--gold-soft);
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-top: 10px;
+    .btn-gold {
+      background: linear-gradient(135deg, #f5c542 0%, #d49b1a 100%);
+      color: #06122e;
+      box-shadow: 0 6px 20px rgba(245, 197, 66, 0.35);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
     }
 
     /* Quiz screen */
@@ -377,10 +400,9 @@
       font-size: 12px;
       color: var(--text-muted);
       margin-top: 14px;
-      opacity: 0.8;
+      opacity: 0.85;
     }
 
-    /* Result screen */
     .result-badge {
       text-align: center;
       padding: 20px 14px;
@@ -396,11 +418,7 @@
       line-height: 1;
       margin-bottom: 6px;
     }
-    .result-name {
-      font-size: 18px;
-      font-weight: 700;
-      margin-bottom: 12px;
-    }
+    .result-name { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
     .result-stats {
       display: flex;
       justify-content: center;
@@ -410,43 +428,194 @@
     }
     .result-stats strong { color: #fff; }
 
-    .sync-status {
-      text-align: center;
-      font-size: 12px;
-      color: var(--vtb-cyan);
-      margin-bottom: 14px;
-      min-height: 18px;
-    }
-
-    /* Admin modal */
-    .admin-table-wrap {
-      max-height: 300px;
-      overflow-y: auto;
-      margin: 12px 0;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-    th, td {
-      padding: 8px 10px;
-      text-align: left;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    th {
-      background: rgba(0, 170, 255, 0.15);
-      color: var(--gold-soft);
-      position: sticky;
-      top: 0;
-    }
     .error-msg {
       color: #ff8585;
       font-size: 13px;
       margin-top: 6px;
       display: none;
+    }
+
+    /* ================= OPERATOR CONSOLE ================= */
+    .op-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .conn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .conn-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--gold);
+    }
+    .conn-dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .conn-dot.offline { background: var(--red); }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(0, 170, 255, 0.25);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--gold);
+      line-height: 1.1;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .op-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .op-table-wrap {
+      max-height: 360px;
+      overflow-y: auto;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(3, 10, 28, 0.55);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    th {
+      background: rgba(0, 170, 255, 0.16);
+      color: var(--gold-soft);
+      position: sticky;
+      top: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+    }
+    .status-chip {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-playing { background: rgba(0, 170, 255, 0.2); color: #7dd3fc; }
+    .status-done { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+
+    /* ================= BIG SCREEN / PROJECTOR MODE ================= */
+    .big-screen-box {
+      text-align: center;
+      padding: 20px 10px;
+    }
+    .qr-wrapper {
+      display: inline-block;
+      background: #ffffff;
+      padding: 18px;
+      border-radius: 22px;
+      box-shadow: 0 0 40px rgba(0, 170, 255, 0.35);
+      margin: 18px 0;
+    }
+    .screen-counter {
+      font-size: 22px;
+      color: var(--gold-soft);
+      font-weight: 700;
+      margin-top: 8px;
+    }
+
+    .podium-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      align-items: end;
+      margin: 28px auto 12px;
+      max-width: 960px;
+    }
+    .podium-place {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 22px;
+      padding: 24px 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.15);
+      position: relative;
+    }
+    .podium-1 {
+      order: 2;
+      background: linear-gradient(180deg, rgba(245, 197, 66, 0.22), rgba(10, 24, 62, 0.9));
+      border-color: var(--gold);
+      padding-top: 34px;
+      padding-bottom: 34px;
+      box-shadow: 0 0 35px rgba(245, 197, 66, 0.28);
+    }
+    .podium-2 {
+      order: 1;
+      border-color: var(--silver);
+    }
+    .podium-3 {
+      order: 3;
+      border-color: var(--bronze);
+    }
+    .medal { font-size: 42px; margin-bottom: 8px; }
+    .p-rank {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .p-name {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+    .p-score {
+      font-size: 34px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+    .p-time {
+      font-size: 15px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    @media (max-width: 700px) {
+      .podium-grid { grid-template-columns: 1fr; }
+      .podium-1 { order: 1; }
+      .podium-2 { order: 2; }
+      .podium-3 { order: 3; }
     }
   </style>
 </head>
@@ -456,19 +625,17 @@
   <div class="vf-badge vf-rec">REC <span class="dot"></span></div>
   <div class="vf-badge vf-play">PLAY &#9654; 26.12.2026</div>
 
-  <div class="app-container">
+  <div class="app-container" id="appContainer">
     <div class="brand-header">
-      <div class="vtb-logo" id="logoTrigger" title="Нажмите 5 раз для панели ведущего">
-        <div class="vtb-stripes">
-          <span></span><span></span><span></span>
-        </div>
+      <div class="vtb-logo" id="logoTrigger" title="5 нажатий — Пульт оператора">
+        <div class="vtb-stripes"><span></span><span></span><span></span></div>
         <div class="vtb-wordmark">ВТБ</div>
       </div>
       <div class="event-tag">Океан Холл • 2027</div>
     </div>
 
     <div class="card">
-      <!-- WELCOME SCREEN -->
+      <!-- 1. GUEST WELCOME -->
       <div class="screen active" id="screenWelcome">
         <div class="hero-title">Классика вдохновляет</div>
         <div class="hero-subtitle">Новогодний квиз</div>
@@ -483,7 +650,7 @@
             <div class="rule-lbl">максимум на ответ</div>
           </div>
           <div class="rule-box">
-            <div class="rule-val">Топ</div>
+            <div class="rule-val">Топ-3</div>
             <div class="rule-lbl">баллы + скорость</div>
           </div>
         </div>
@@ -494,19 +661,17 @@
           <div class="error-msg" id="nameError">Пожалуйста, введите имя для таблицы победителей</div>
         </div>
 
-        <button class="btn-primary" id="btnStart">Начать квиз</button>
+        <button class="btn btn-primary" id="btnStart">Начать квиз</button>
         <div class="neutral-note">Правильные ответы не подсвечиваются — интрига сохраняется до награждения!</div>
       </div>
 
-      <!-- QUIZ SCREEN -->
+      <!-- 2. GUEST QUIZ -->
       <div class="screen" id="screenQuiz">
         <div class="quiz-meta">
           <div class="q-counter">Вопрос <strong id="qCurrent">1</strong> из <strong>25</strong></div>
           <div class="timer-pill" id="timerPill">&#9201; <span id="timerText">30.0</span> с</div>
         </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="timerBar"></div>
-        </div>
+        <div class="progress-track"><div class="progress-fill" id="timerBar"></div></div>
 
         <div class="q-category" id="qCategory"></div>
         <div class="q-text" id="qText"></div>
@@ -514,10 +679,10 @@
         <div class="neutral-note">Время ответа фиксируется автоматически</div>
       </div>
 
-      <!-- RESULT SCREEN -->
+      <!-- 3. GUEST RESULT -->
       <div class="screen" id="screenResult">
         <div class="hero-title">Финиш!</div>
-        <div class="hero-subtitle">Ваш результат зафиксирован</div>
+        <div class="hero-subtitle">Ваш результат отправлен ведущему</div>
 
         <div class="result-badge">
           <div class="result-name" id="resName"></div>
@@ -528,205 +693,134 @@
           </div>
         </div>
 
-        <div class="sync-status" id="syncStatus"></div>
-        <p style="text-align:center; font-size:13px; color:var(--text-muted); line-height:1.45; margin-bottom:14px;">
-          Сохраните этот экран — итоги и награждение самого быстрого и точного знатока классики объявим со сцены!
+        <p style="text-align:center; font-size:13px; color:var(--text-muted); line-height:1.45;">
+          Отдыхайте и наслаждайтесь вечером! Тройку лидеров и победителя объявим со сцены на большом экране.
         </p>
-        <button class="btn-secondary" id="btnRestart">Пройти ещё раз (новый участник)</button>
       </div>
 
-      <!-- ADMIN / LEADERBOARD SCREEN -->
-      <div class="screen" id="screenAdmin">
-        <div class="hero-subtitle" style="margin-bottom:6px;">Панель ведущего</div>
-        <h3 style="text-align:center; margin-bottom:10px; font-size:18px;">Локальный рейтинг устройства</h3>
-        <div class="admin-table-wrap">
+      <!-- 4. OPERATOR CONSOLE -->
+      <div class="screen" id="screenOperator">
+        <div class="op-top">
+          <div>
+            <div style="font-size:12px; color:var(--vtb-cyan); text-transform:uppercase; letter-spacing:1.5px; font-weight:700;">Пульт оператора</div>
+            <h2 style="font-size:22px; margin-top:2px;">Квиз «Классика вдохновляет»</h2>
+          </div>
+          <div class="conn-badge">
+            <span class="conn-dot" id="opConnDot"></span>
+            <span id="opConnText">Подключение...</span>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-num" id="statPlaying">0</div>
+            <div class="stat-label">Сейчас в игре</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" id="statFinished">0</div>
+            <div class="stat-label">Прошли квиз</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" id="statTotal">0</div>
+            <div class="stat-label">Всего гостей</div>
+          </div>
+        </div>
+
+        <div class="op-controls">
+          <button class="btn btn-primary" style="width:auto;" id="btnOpenScreen">📺 Открыть экран зала</button>
+          <button class="btn btn-outline" id="btnShowQrOnScreen">📱 На экран: QR-код</button>
+          <button class="btn btn-gold" id="btnShowTop3OnScreen">🏆 На экран: Тройка лидеров</button>
+          <button class="btn btn-outline" id="btnExportCsv">📥 Скачать CSV</button>
+          <button class="btn btn-outline" id="btnAddDemo">🧪 Тест-игрок</button>
+          <button class="btn btn-danger" id="btnClearData">🗑 Очистить</button>
+        </div>
+
+        <div class="op-table-wrap">
           <table>
             <thead>
               <tr>
                 <th>#</th>
                 <th>Участник</th>
+                <th>Статус</th>
                 <th>Баллы</th>
                 <th>Время</th>
               </tr>
             </thead>
-            <tbody id="adminTableBody"></tbody>
+            <tbody id="opTableBody"></tbody>
           </table>
         </div>
-        <button class="btn-primary" id="btnExportCsv" style="margin-bottom:8px;">Скачать CSV (Excel)</button>
-        <button class="btn-secondary" id="btnBackHome">Вернуться к квизу</button>
+      </div>
+
+      <!-- 5. BIG SCREEN / PROJECTOR (QR + TOP 3) -->
+      <div class="screen" id="screenProjector">
+        <div id="projQrView" class="big-screen-box">
+          <div class="hero-title" style="font-size:48px;">Классика вдохновляет</div>
+          <div class="hero-subtitle" style="font-size:18px; margin-bottom:10px;">Наведите камеру и пройдите новогодний квиз</div>
+          <div class="qr-wrapper">
+            <div id="qrcode"></div>
+          </div>
+          <div class="screen-counter">
+            Уже прошли квиз: <span id="projFinishedCount" style="color:#fff;">0</span> &nbsp;•&nbsp; Сейчас играют: <span id="projPlayingCount" style="color:var(--vtb-cyan);">0</span>
+          </div>
+        </div>
+
+        <div id="projTop3View" class="big-screen-box" style="display:none;">
+          <div class="hero-title" style="font-size:50px;">Тройка лидеров</div>
+          <div class="hero-subtitle" style="font-size:18px;">Главные знатоки классики вечера</div>
+          <div class="podium-grid" id="podiumGrid"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     // =========================================================================
-    // ОПЦИОНАЛЬНО: вставьте сюда URL вашего Google Apps Script Web App,
-    // чтобы результаты со всех смартфонов автоматически собирались в одну Google Таблицу.
-    // Если оставить пустым, квиз полностью работает автономно.
+    // НАСТРОЙКИ СИНХРОНИЗАЦИИ (MQTT over WSS — работает сразу без сервера)
     // =========================================================================
-    const GOOGLE_SCRIPT_URL = "";
-
+    const ROOM_ID = "gordeev51_vtb_klassika_2026_12_26";
+    const TOPIC_EVENTS = `quiz/${ROOM_ID}/events`;
+    const TOPIC_SCREEN = `quiz/${ROOM_ID}/screen`;
+    const STORAGE_KEY = "vtb_klassika_live_players_v2";
     const TIME_LIMIT_SEC = 30;
 
     const QUESTIONS = [
-      // Блок 1. «Щелкунчик» и П. И. Чайковский
-      {
-        category: "«Щелкунчик» и П. И. Чайковский",
-        q: "Кто написал оригинальную сказку «Щелкунчик и Мышиный король», по которой П. И. Чайковский создал свой великий балет?",
-        options: ["Ганс Христиан Андерсен", "Эрнст Теодор Амадей Гофман", "Братья Гримм", "Шарль Перро"],
-        correct: 1
-      },
-      {
-        category: "«Щелкунчик» и П. И. Чайковский",
-        q: "В каком театре в декабре 1892 года состоялась мировая премьера балета «Щелкунчик»?",
-        options: ["Большой театр (Москва)", "Мариинский театр (Санкт-Петербург)", "Венская государственная опера", "Гранд-Опера (Париж)"],
-        correct: 1
-      },
-      {
-        category: "«Щелкунчик» и П. И. Чайковский",
-        q: "Какой редкий музыкальный инструмент Чайковский впервые в России использовал в «Щелкунчике» для волшебной партии Феи Драже?",
-        options: ["Клавесин", "Арфа", "Челеста", "Гусли"],
-        correct: 2
-      },
-      {
-        category: "«Щелкунчик» и П. И. Чайковский",
-        q: "Какое имя получила главная героиня Мари из сказки Гофмана в русской балетной традиции?",
-        options: ["Наташа", "Маша", "Лиза", "Алёнушка"],
-        correct: 1
-      },
-      {
-        category: "«Щелкунчик» и П. И. Чайковский",
-        q: "Какой знаменитый вальс является одним из главных хитов второго акта балета «Щелкунчик»?",
-        options: ["«Вальс цветов»", "«Вальс из „Метели“»", "«Школьный вальс»", "«Амурские волны»"],
-        correct: 0
-      },
-      // Блок 2. Знаменитые строчки и цитаты
-      {
-        category: "Знаменитые строчки",
-        q: "Кому принадлежат строки: «Мороз и солнце; день чудесный! Ещё ты дремлешь, друг прелестный...»?",
-        options: ["М. Ю. Лермонтов", "А. С. Пушкин", "С. А. Есенин", "Ф. И. Тютчев"],
-        correct: 1
-      },
-      {
-        category: "Знаменитые строчки",
-        q: "Кто автор крылатой фразы «Счастливые часов не наблюдают»?",
-        options: ["А. С. Грибоедов («Горе от ума»)", "И. А. Крылов", "А. П. Чехов", "Н. В. Гоголь"],
-        correct: 0
-      },
-      {
-        category: "Знаменитые строчки",
-        q: "Из какого знаменитого романа фраза «Рукописи не горят»?",
-        options: ["«Преступление и наказание»", "«Война и мир»", "«Мастер и Маргарита»", "«Евгений Онегин»"],
-        correct: 2
-      },
-      {
-        category: "Знаменитые строчки",
-        q: "Кто написал строки «Умом Россию не понять, аршином общим не измерить»?",
-        options: ["Н. А. Некрасов", "А. А. Фет", "Ф. И. Тютчев", "А. А. Блок"],
-        correct: 2
-      },
-      {
-        category: "Знаменитые строчки",
-        q: "Кто открыл свой роман фразой «Все счастливые семьи похожи друг на друга, каждая несчастливая семья несчастлива по-своему»?",
-        options: ["И. С. Тургенев", "Л. Н. Толстой («Анна Каренина»)", "Ф. М. Достоевский", "И. А. Гончаров"],
-        correct: 1
-      },
-      // Блок 3. География, Мурманск и хронология
-      {
-        category: "География и Мурманск",
-        q: "Кто из этих русских классиков родился ДАЛЬШЕ всех от города-героя Мурманска?",
-        options: ["А. С. Пушкин (Москва)", "Л. Н. Толстой (Тульская губерния)", "Н. В. Гоголь (Полтавская губерния)", "А. П. Чехов (Таганрог)"],
-        correct: 3
-      },
-      {
-        category: "География и Мурманск",
-        q: "А кто из этих великих деятелей родился БЛИЖЕ всех к Мурманску?",
-        options: ["М. В. Ломоносов (Архангельская губерния)", "А. С. Пушкин (Москва)", "И. С. Тургенев (Орёл)", "М. А. Булгаков (Киев)"],
-        correct: 0
-      },
-      {
-        category: "География и хронология",
-        q: "Кто из этих классиков русской литературы родился РАНЬШЕ всех?",
-        options: ["А. С. Пушкин", "М. Ю. Лермонтов", "Ф. М. Достоевский", "Л. Н. Толстой"],
-        correct: 0
-      },
-      {
-        category: "География и хронология",
-        q: "В каком городе родился композитор Пётр Ильич Чайковский?",
-        options: ["Санкт-Петербург", "Воткинск", "Казань", "Нижний Новгород"],
-        correct: 1
-      },
-      {
-        category: "География и хронология",
-        q: "Какой город-герой прославил в своих знаменитых «Рассказах» молодой офицер Лев Толстой?",
-        options: ["Новороссийск", "Смоленск", "Севастополь", "Керчь"],
-        correct: 2
-      },
-      // Блок 4. Неожиданные факты и привычки классиков
-      {
-        category: "Факты о классиках",
-        q: "Какое современное для своего времени хобби Лев Николаевич Толстой освоил в 67 лет?",
-        options: ["Игра в большой теннис", "Езда на велосипеде", "Подводное плавание", "Воздухоплавание на шаре"],
-        correct: 1
-      },
-      {
-        category: "Факты о классиках",
-        q: "Какие необычные «аптечные» клички носили две любимые таксы Антона Павловича Чехова?",
-        options: ["Бром Исаевич и Хина Марковна", "Аспирин и Валидол", "Шерлок и Ватсон", "Каштанка и Муму"],
-        correct: 0
-      },
-      {
-        category: "Факты о классиках",
-        q: "Какое блюдо Александр Сергеевич Пушкин особенно любил и мог съесть за один раз до 30 штук?",
-        options: ["Пельмени", "Розовые блины (со свекольным соком)", "Пирожки с капустой", "Сырники"],
-        correct: 1
-      },
-      {
-        category: "Факты о классиках",
-        q: "Кто из классиков в молодости публиковал юмористические рассказы под псевдонимом «Антоша Чехонте»?",
-        options: ["Н. В. Гоголь", "А. П. Чехов", "М. М. Зощенко", "И. А. Крылов"],
-        correct: 1
-      },
-      {
-        category: "Факты о классиках",
-        q: "Кто из русских писателей был одновременно блестящим дипломатом и автором знаменитого вальса?",
-        options: ["Ф. М. Достоевский", "А. С. Грибоедов", "И. А. Гончаров", "Н. А. Некрасов"],
-        correct: 1
-      },
-      // Блок 5. Классика, музыка и Новый год
-      {
-        category: "Классика и Новый год",
-        q: "В каком произведении Н. В. Гоголя кузнец Вакула отправляется в Петербург за черевичками для Оксаны?",
-        options: ["«Шинель»", "«Ночь перед Рождеством»", "«Ревизор»", "«Вий»"],
-        correct: 1
-      },
-      {
-        category: "Классика и Новый год",
-        q: "В какой стране по сюжету сказки Гофмана происходит действие «Щелкунчика» в рождественскую ночь?",
-        options: ["Франция", "Германия", "Австрия", "Швейцария"],
-        correct: 1
-      },
-      {
-        category: "Классика и Новый год",
-        q: "Какой праздничный напиток чаще всего упоминается в стихах Пушкина как символ веселья и вдохновения?",
-        options: ["Глинтвейн", "Шампанское", "Сидр", "Квас"],
-        correct: 1
-      },
-      {
-        category: "Классика и Новый год",
-        q: "Какое время года было самым любимым и творчески плодотворным для А. С. Пушкина (знаменитая «Болдинская...»)?",
-        options: ["Зима", "Весна", "Лето", "Осень"],
-        correct: 3
-      },
-      {
-        category: "Классика и Новый год",
-        q: "Какой русский композитор, помимо «Щелкунчика», подарил миру балеты «Лебединое озеро» и «Спящая красавица»?",
-        options: ["П. И. Чайковский", "С. В. Рахманинов", "М. И. Глинка", "Н. А. Римский-Корсаков"],
-        correct: 0
-      }
+      { category: "«Щелкунчик» и П. И. Чайковский", q: "Кто написал оригинальную сказку «Щелкунчик и Мышиный король», по которой П. И. Чайковский создал свой великий балет?", options: ["Ганс Христиан Андерсен", "Эрнст Теодор Амадей Гофман", "Братья Гримм", "Шарль Перро"], correct: 1 },
+      { category: "«Щелкунчик» и П. И. Чайковский", q: "В каком театре в декабре 1892 года состоялась мировая премьера балета «Щелкунчик»?", options: ["Большой театр (Москва)", "Мариинский театр (Санкт-Петербург)", "Венская государственная опера", "Гранд-Опера (Париж)"], correct: 1 },
+      { category: "«Щелкунчик» и П. И. Чайковский", q: "Какой редкий музыкальный инструмент Чайковский впервые в России использовал в «Щелкунчике» для волшебной партии Феи Драже?", options: ["Клавесин", "Арфа", "Челеста", "Гусли"], correct: 2 },
+      { category: "«Щелкунчик» и П. И. Чайковский", q: "Какое имя получила главная героиня Мари из сказки Гофмана в русской балетной традиции?", options: ["Наташа", "Маша", "Лиза", "Алёнушка"], correct: 1 },
+      { category: "«Щелкунчик» и П. И. Чайковский", q: "Какой знаменитый вальс является одним из главных хитов второго акта балета «Щелкунчик»?", options: ["«Вальс цветов»", "«Вальс из „Метели“»", "«Школьный вальс»", "«Амурские волны»"], correct: 0 },
+
+      { category: "Знаменитые строчки", q: "Кому принадлежат строки: «Мороз и солнце; день чудесный! Ещё ты дремлешь, друг прелестный...»?", options: ["М. Ю. Лермонтов", "А. С. Пушкин", "С. А. Есенин", "Ф. И. Тютчев"], correct: 1 },
+      { category: "Знаменитые строчки", q: "Кто автор крылатой фразы «Счастливые часов не наблюдают»?", options: ["А. С. Грибоедов («Горе от ума»)", "И. А. Крылов", "А. П. Чехов", "Н. В. Гоголь"], correct: 0 },
+      { category: "Знаменитые строчки", q: "Из какого знаменитого романа фраза «Рукописи не горят»?", options: ["«Преступление и наказание»", "«Война и мир»", "«Мастер и Маргарита»", "«Евгений Онегин»"], correct: 2 },
+      { category: "Знаменитые строчки", q: "Кто написал строки «Умом Россию не понять, аршином общим не измерить»?", options: ["Н. А. Некрасов", "А. А. Фет", "Ф. И. Тютчев", "А. А. Блок"], correct: 2 },
+      { category: "Знаменитые строчки", q: "Кто открыл свой роман фразой «Все счастливые семьи похожи друг на друга, каждая несчастливая семья несчастлива по-своему»?", options: ["И. С. Тургенев", "Л. Н. Толстой («Анна Каренина»)", "Ф. М. Достоевский", "И. А. Гончаров"], correct: 1 },
+
+      { category: "География и Мурманск", q: "Кто из этих русских классиков родился ДАЛЬШЕ всех от города-героя Мурманска?", options: ["А. С. Пушкин (Москва)", "Л. Н. Толстой (Тульская губерния)", "Н. В. Гоголь (Полтавская губерния)", "А. П. Чехов (Таганрог)"], correct: 3 },
+      { category: "География и Мурманск", q: "А кто из этих великих деятелей родился БЛИЖЕ всех к Мурманску?", options: ["М. В. Ломоносов (Архангельская губерния)", "А. С. Пушкин (Москва)", "И. С. Тургенев (Орёл)", "М. А. Булгаков (Киев)"], correct: 0 },
+      { category: "География и хронология", q: "Кто из этих классиков русской литературы родился РАНЬШЕ всех?", options: ["А. С. Пушкин", "М. Ю. Лермонтов", "Ф. М. Достоевский", "Л. Н. Толстой"], correct: 0 },
+      { category: "География и хронология", q: "В каком городе родился композитор Пётр Ильич Чайковский?", options: ["Санкт-Петербург", "Воткинск", "Казань", "Нижний Новгород"], correct: 1 },
+      { category: "География и хронология", q: "Какой город-герой прославил в своих знаменитых «Рассказах» молодой офицер Лев Толстой?", options: ["Новороссийск", "Смоленск", "Севастополь", "Керчь"], correct: 2 },
+
+      { category: "Факты о классиках", q: "Какое современное для своего времени хобби Лев Николаевич Толстой освоил в 67 лет?", options: ["Игра в большой теннис", "Езда на велосипеде", "Подводное плавание", "Воздухоплавание на шаре"], correct: 1 },
+      { category: "Факты о классиках", q: "Какие необычные «аптечные» клички носили две любимые таксы Антона Павловича Чехова?", options: ["Бром Исаевич и Хина Марковна", "Аспирин и Валидол", "Шерлок и Ватсон", "Каштанка и Муму"], correct: 0 },
+      { category: "Факты о классиках", q: "Какое блюдо Александр Сергеевич Пушкин особенно любил и мог съесть за один раз до 30 штук?", options: ["Пельмени", "Розовые блины (со свекольным соком)", "Пирожки с капустой", "Сырники"], correct: 1 },
+      { category: "Факты о классиках", q: "Кто из классиков в молодости публиковал юмористические рассказы под псевдонимом «Антоша Чехонте»?", options: ["Н. В. Гоголь", "А. П. Чехов", "М. М. Зощенко", "И. А. Крылов"], correct: 1 },
+      { category: "Факты о классиках", q: "Кто из русских писателей был одновременно блестящим дипломатом и автором знаменитого вальса?", options: ["Ф. М. Достоевский", "А. С. Грибоедов", "И. А. Гончаров", "Н. А. Некрасов"], correct: 1 },
+
+      { category: "Классика и Новый год", q: "В каком произведении Н. В. Гоголя кузнец Вакула отправляется в Петербург за черевичками для Оксаны?", options: ["«Шинель»", "«Ночь перед Рождеством»", "«Ревизор»", "«Вий»"], correct: 1 },
+      { category: "Классика и Новый год", q: "В какой стране по сюжету сказки Гофмана происходит действие «Щелкунчика» в рождественскую ночь?", options: ["Франция", "Германия", "Австрия", "Швейцария"], correct: 1 },
+      { category: "Классика и Новый год", q: "Какой праздничный напиток чаще всего упоминается в стихах Пушкина как символ веселья и вдохновения?", options: ["Глинтвейн", "Шампанское", "Сидр", "Квас"], correct: 1 },
+      { category: "Классика и Новый год", q: "Какое время года было самым любимым и творчески плодотворным для А. С. Пушкина (знаменитая «Болдинская...»)?", options: ["Зима", "Весна", "Лето", "Осень"], correct: 3 },
+      { category: "Классика и Новый год", q: "Какой русский композитор, помимо «Щелкунчика», подарил миру балеты «Лебединое озеро» и «Спящая красавица»?", options: ["П. И. Чайковский", "С. В. Рахманинов", "М. И. Глинка", "Н. А. Римский-Корсаков"], correct: 0 }
     ];
 
     const LETTERS = ["A", "B", "C", "D"];
+    const urlParams = new URLSearchParams(window.location.search);
+    const mode = urlParams.get("mode") || "guest"; // guest | operator | screen
+
+    // Состояние гостя
+    const playerId = "p_" + Math.random().toString(36).slice(2, 10);
     let playerName = "";
     let currentIndex = 0;
     let score = 0;
@@ -735,11 +829,17 @@
     let timerInterval = null;
     let isLocked = false;
 
+    // Состояние оператора / экрана
+    let playersMap = loadPlayers();
+    let mqttClient = null;
+    const bc = new BroadcastChannel("vtb_klassika_channel");
+
     const screens = {
       welcome: document.getElementById("screenWelcome"),
       quiz: document.getElementById("screenQuiz"),
       result: document.getElementById("screenResult"),
-      admin: document.getElementById("screenAdmin")
+      operator: document.getElementById("screenOperator"),
+      projector: document.getElementById("screenProjector")
     };
 
     function showScreen(name) {
@@ -747,6 +847,74 @@
       screens[name].classList.add("active");
     }
 
+    function loadPlayers() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+      catch { return {}; }
+    }
+    function savePlayers() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(playersMap));
+    }
+
+    // ================= MQTT CONNECTION =================
+    function connectMqtt() {
+      if (typeof mqtt === "undefined") return;
+      mqttClient = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+        clientId: "vtb_" + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        reconnectPeriod: 2000
+      });
+
+      mqttClient.on("connect", () => {
+        setConnStatus(true);
+        if (mode === "operator" || mode === "screen") {
+          mqttClient.subscribe(TOPIC_EVENTS);
+          mqttClient.subscribe(TOPIC_SCREEN);
+        }
+      });
+
+      mqttClient.on("offline", () => setConnStatus(false));
+      mqttClient.on("error", () => setConnStatus(false));
+
+      mqttClient.on("message", (topic, message) => {
+        try {
+          const payload = JSON.parse(message.toString());
+          if (topic === TOPIC_EVENTS) {
+            handlePlayerEvent(payload);
+          } else if (topic === TOPIC_SCREEN && mode === "screen") {
+            handleScreenCommand(payload);
+          }
+        } catch (e) {}
+      });
+    }
+
+    function setConnStatus(isOnline) {
+      const dot = document.getElementById("opConnDot");
+      const text = document.getElementById("opConnText");
+      if (!dot || !text) return;
+      dot.className = "conn-dot " + (isOnline ? "online" : "offline");
+      text.textContent = isOnline ? "Онлайн (эфир активен)" : "Переподключение...";
+    }
+
+    function publishEvent(data) {
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_EVENTS, JSON.stringify(data));
+      }
+      bc.postMessage({ type: "event", data });
+    }
+
+    function publishScreenCommand(cmd) {
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_SCREEN, JSON.stringify(cmd));
+      }
+      bc.postMessage({ type: "screen", data: cmd });
+    }
+
+    bc.onmessage = (e) => {
+      if (e.data.type === "event") handlePlayerEvent(e.data.data);
+      if (e.data.type === "screen" && mode === "screen") handleScreenCommand(e.data.data);
+    };
+
+    // ================= GUEST FLOW =================
     function startQuiz() {
       const input = document.getElementById("playerName");
       const err = document.getElementById("nameError");
@@ -761,6 +929,8 @@
       currentIndex = 0;
       score = 0;
       totalTimeMs = 0;
+
+      publishEvent({ id: playerId, name: playerName, status: "playing", q: 1, score: 0, totalTimeSec: 0 });
       showScreen("quiz");
       renderQuestion();
     }
@@ -798,7 +968,6 @@
         timerText.textContent = leftSec.toFixed(1);
         timerBar.style.width = `${(leftSec / TIME_LIMIT_SEC) * 100}%`;
         if (leftSec <= 7) timerPill.classList.add("warning");
-
         if (leftSec <= 0) {
           clearInterval(timerInterval);
           handleTimeout();
@@ -813,17 +982,10 @@
 
       const elapsedMs = Math.min(TIME_LIMIT_SEC * 1000, performance.now() - questionStartTime);
       totalTimeMs += elapsedMs;
+      if (selectedIndex === QUESTIONS[currentIndex].correct) score++;
 
-      if (selectedIndex === QUESTIONS[currentIndex].correct) {
-        score++;
-      }
-
-      // Нейтральная подсветка выбора без раскрытия правильного ответа
       btnElement.classList.add("selected");
-
-      setTimeout(() => {
-        nextStep();
-      }, 320);
+      setTimeout(nextStep, 300);
     }
 
     function handleTimeout() {
@@ -836,6 +998,14 @@
     function nextStep() {
       currentIndex++;
       if (currentIndex < QUESTIONS.length) {
+        publishEvent({
+          id: playerId,
+          name: playerName,
+          status: "playing",
+          q: currentIndex + 1,
+          score: score,
+          totalTimeSec: Number((totalTimeMs / 1000).toFixed(1))
+        });
         renderQuestion();
       } else {
         finishQuiz();
@@ -844,74 +1014,174 @@
 
     function finishQuiz() {
       clearInterval(timerInterval);
-      const totalSec = (totalTimeMs / 1000).toFixed(1);
-      const avgSec = (totalTimeMs / 1000 / QUESTIONS.length).toFixed(1);
+      const totalSec = Number((totalTimeMs / 1000).toFixed(1));
+      const avgSec = Number((totalTimeMs / 1000 / QUESTIONS.length).toFixed(1));
 
       document.getElementById("resName").textContent = playerName;
       document.getElementById("resScore").textContent = score;
       document.getElementById("resTime").textContent = `${totalSec} с`;
       document.getElementById("resAvg").textContent = `${avgSec} с`;
 
-      const record = {
+      publishEvent({
+        id: playerId,
         name: playerName,
+        status: "done",
+        q: QUESTIONS.length,
         score: score,
-        totalTimeSec: Number(totalSec),
-        avgTimeSec: Number(avgSec),
-        timestamp: new Date().toLocaleTimeString("ru-RU")
-      };
-
-      saveLocalResult(record);
-      sendToGoogleSheet(record);
+        totalTimeSec: totalSec,
+        avgTimeSec: avgSec
+      });
       showScreen("result");
     }
 
-    function saveLocalResult(record) {
-      const key = "vtb_klassika_quiz_2027";
-      const list = JSON.parse(localStorage.getItem(key) || "[]");
-      list.push(record);
-      localStorage.setItem(key, JSON.stringify(list));
+    // ================= OPERATOR & PROJECTOR LOGIC =================
+    function handlePlayerEvent(p) {
+      if (!p || !p.id) return;
+      playersMap[p.id] = p;
+      savePlayers();
+      if (mode === "operator") renderOperatorUI();
+      if (mode === "screen") updateProjectorCounters();
     }
 
-    function sendToGoogleSheet(record) {
-      const statusEl = document.getElementById("syncStatus");
-      if (!GOOGLE_SCRIPT_URL) {
-        statusEl.textContent = "Результат сохранён на устройстве";
-        return;
-      }
-      statusEl.textContent = "Отправка результата в таблицу...";
-      fetch(GOOGLE_SCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(record)
-      })
-        .then(() => { statusEl.textContent = "Результат отправлен ведущему ✓"; })
-        .catch(() => { statusEl.textContent = "Сохранено локально (проверьте сеть)"; });
+    function getSortedPlayers() {
+      return Object.values(playersMap).sort((a, b) => {
+        if (a.status !== b.status) return a.status === "done" ? -1 : 1;
+        if (b.score !== a.score) return b.score - a.score;
+        return a.totalTimeSec - b.totalTimeSec;
+      });
     }
 
-    // Admin leaderboard
-    function renderAdminTable() {
-      const key = "vtb_klassika_quiz_2027";
-      const list = JSON.parse(localStorage.getItem(key) || "[]");
-      list.sort((a, b) => (b.score - a.score) || (a.totalTimeSec - b.totalTimeSec));
+    function renderOperatorUI() {
+      const list = getSortedPlayers();
+      const finished = list.filter(p => p.status === "done").length;
+      const playing = list.filter(p => p.status === "playing").length;
 
-      const tbody = document.getElementById("adminTableBody");
+      document.getElementById("statPlaying").textContent = playing;
+      document.getElementById("statFinished").textContent = finished;
+      document.getElementById("statTotal").textContent = list.length;
+
+      const tbody = document.getElementById("opTableBody");
       tbody.innerHTML = list.length
-        ? list.map((r, i) => `
+        ? list.map((p, i) => `
             <tr>
               <td>${i + 1}</td>
-              <td>${r.name}</td>
-              <td><strong>${r.score}</strong> / 25</td>
-              <td>${r.totalTimeSec} с</td>
+              <td><strong>${escapeHtml(p.name)}</strong></td>
+              <td>${p.status === "done"
+                ? `<span class="status-chip status-done">✅ Финиш</span>`
+                : `<span class="status-chip status-playing">Вопрос ${p.q}/25</span>`}</td>
+              <td><strong>${p.score}</strong> / 25</td>
+              <td>${p.totalTimeSec} с</td>
             </tr>`).join("")
-        : `<tr><td colspan="4" style="text-align:center;color:#9ab;">Пока нет результатов</td></tr>`;
+        : `<tr><td colspan="5" style="text-align:center;color:#9ab;padding:24px;">Ожидаем подключения гостей по QR-коду...</td></tr>`;
     }
 
+    function updateProjectorCounters() {
+      const list = Object.values(playersMap);
+      document.getElementById("projFinishedCount").textContent = list.filter(p => p.status === "done").length;
+      document.getElementById("projPlayingCount").textContent = list.filter(p => p.status === "playing").length;
+    }
+
+    function handleScreenCommand(cmd) {
+      if (cmd.view === "qr") {
+        document.getElementById("projQrView").style.display = "block";
+        document.getElementById("projTop3View").style.display = "none";
+      } else if (cmd.view === "top3") {
+        const leaders = (cmd.leaders || getSortedPlayers().filter(p => p.status === "done")).slice(0, 3);
+        renderPodium(leaders);
+        document.getElementById("projQrView").style.display = "none";
+        document.getElementById("projTop3View").style.display = "block";
+      }
+    }
+
+    function renderPodium(leaders) {
+      const grid = document.getElementById("podiumGrid");
+      const medals = ["🥇", "🥈", "🥉"];
+      const ranks = ["1 место", "2 место", "3 место"];
+      if (!leaders.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1;font-size:22px;color:var(--text-muted);">Пока нет завершивших участников</div>`;
+        return;
+      }
+      grid.innerHTML = leaders.map((p, idx) => `
+        <div class="podium-place podium-${idx + 1}">
+          <div class="medal">${medals[idx]}</div>
+          <div class="p-rank">${ranks[idx]}</div>
+          <div class="p-name">${escapeHtml(p.name)}</div>
+          <div class="p-score">${p.score} / 25</div>
+          <div class="p-time">Время: ${p.totalTimeSec} с</div>
+        </div>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[s]));
+    }
+
+    // ================= INIT MODES =================
+    connectMqtt();
+
+    if (mode === "operator") {
+      document.getElementById("appContainer").classList.add("wide");
+      showScreen("operator");
+      renderOperatorUI();
+    } else if (mode === "screen") {
+      document.getElementById("appContainer").classList.add("screen-mode");
+      showScreen("projector");
+      const guestUrl = window.location.origin + window.location.pathname;
+      new QRCode(document.getElementById("qrcode"), {
+        text: guestUrl,
+        width: 280,
+        height: 280,
+        colorDark: "#06122e",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+      updateProjectorCounters();
+    }
+
+    // ================= EVENT LISTENERS =================
+    document.getElementById("btnStart").addEventListener("click", startQuiz);
+    document.getElementById("playerName").addEventListener("keydown", e => { if (e.key === "Enter") startQuiz(); });
+
+    document.getElementById("btnOpenScreen").addEventListener("click", () => {
+      const screenUrl = window.location.origin + window.location.pathname + "?mode=screen";
+      window.open(screenUrl, "vtb_quiz_screen", "width=1280,height=720");
+    });
+
+    document.getElementById("btnShowQrOnScreen").addEventListener("click", () => {
+      publishScreenCommand({ view: "qr" });
+    });
+
+    document.getElementById("btnShowTop3OnScreen").addEventListener("click", () => {
+      const top3 = getSortedPlayers().filter(p => p.status === "done").slice(0, 3);
+      publishScreenCommand({ view: "top3", leaders: top3 });
+    });
+
+    document.getElementById("btnAddDemo").addEventListener("click", () => {
+      const names = ["Анна Смирнова", "Дмитрий Волков", "Елена Соколова", "Игорь Морозов"];
+      const rndName = names[Math.floor(Math.random() * names.length)] + " #" + Math.floor(Math.random() * 90 + 10);
+      const demo = {
+        id: "demo_" + Date.now(),
+        name: rndName,
+        status: "done",
+        q: 25,
+        score: Math.floor(Math.random() * 8) + 18,
+        totalTimeSec: Number((Math.random() * 140 + 80).toFixed(1))
+      };
+      publishEvent(demo);
+    });
+
+    document.getElementById("btnClearData").addEventListener("click", () => {
+      if (!confirm("Очистить все текущие результаты квиза?")) return;
+      playersMap = {};
+      savePlayers();
+      renderOperatorUI();
+      publishScreenCommand({ view: "qr" });
+    });
+
     document.getElementById("btnExportCsv").addEventListener("click", () => {
-      const list = JSON.parse(localStorage.getItem("vtb_klassika_quiz_2027") || "[]");
-      list.sort((a, b) => (b.score - a.score) || (a.totalTimeSec - b.totalTimeSec));
-      const header = "Место;Участник;Баллы;Общее время (с);Среднее (с);Время финиша\n";
-      const rows = list.map((r, i) => `${i + 1};${r.name};${r.score};${r.totalTimeSec};${r.avgTimeSec};${r.timestamp}`).join("\n");
+      const list = getSortedPlayers();
+      const header = "Место;Участник;Статус;Баллы;Общее время (с)\n";
+      const rows = list.map((r, i) => `${i + 1};${r.name};${r.status === "done" ? "Финиш" : "Вопрос " + r.q};${r.score};${r.totalTimeSec}`).join("\n");
       const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -919,47 +1189,24 @@
       a.click();
     });
 
-    // 5 taps on VTB logo opens Admin screen
-    let logoTaps = 0;
-    let logoTimer = null;
+    // 5 быстрых кликов по логотипу ВТБ открывают Пульт оператора
+    let logoTaps = 0, logoTimer = null;
     document.getElementById("logoTrigger").addEventListener("click", () => {
       logoTaps++;
       clearTimeout(logoTimer);
       logoTimer = setTimeout(() => { logoTaps = 0; }, 1200);
       if (logoTaps >= 5) {
-        logoTaps = 0;
-        renderAdminTable();
-        showScreen("admin");
+        window.location.href = window.location.origin + window.location.pathname + "?mode=operator";
       }
     });
 
-    if (new URLSearchParams(window.location.search).get("admin") === "1") {
-      renderAdminTable();
-      showScreen("admin");
-    }
-
-    document.getElementById("btnStart").addEventListener("click", startQuiz);
-    document.getElementById("playerName").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") startQuiz();
-    });
-    document.getElementById("btnRestart").addEventListener("click", () => {
-      document.getElementById("playerName").value = "";
-      showScreen("welcome");
-    });
-    document.getElementById("btnBackHome").addEventListener("click", () => showScreen("welcome"));
-
-    // Golden sparkles background animation
+    // Золотые искры на фоне
     const canvas = document.getElementById("sparkles");
     const ctx = canvas.getContext("2d");
     let particles = [];
-
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
     window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
-
     for (let i = 0; i < 45; i++) {
       particles.push({
         x: Math.random() * canvas.width,
@@ -970,21 +1217,18 @@
         alpha: Math.random() * 0.7 + 0.2
       });
     }
-
-    function animateSparkles() {
+    (function animate() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       particles.forEach(p => {
-        p.y += p.vy;
-        p.x += p.vx;
+        p.y += p.vy; p.x += p.vx;
         if (p.y > canvas.height) { p.y = -5; p.x = Math.random() * canvas.width; }
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(245, 197, 66, ${p.alpha})`;
         ctx.fill();
       });
-      requestAnimationFrame(animateSparkles);
-    }
-    animateSparkles();
+      requestAnimationFrame(animate);
+    })();
   </script>
 </body>
 </html>
