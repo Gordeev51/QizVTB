@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ВТБ • Классика вдохновляет — Новогодний квиз</title>
+  <style>
+    :root {
+      --vtb-dark: #06122e;
+      --vtb-blue: #0a2896;
+      --vtb-cyan: #00aaff;
+      --vtb-cyan-glow: rgba(0, 170, 255, 0.45);
+      --gold: #f5c542;
+      --gold-soft: #ffe28a;
+      --card-bg: rgba(10, 24, 62, 0.82);
+      --border-glass: rgba(0, 170, 255, 0.35);
+      --text-main: #ffffff;
+      --text-muted: #b8c9ea;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: radial-gradient(circle at 20% 15%, #0d329e 0%, #06122e 55%, #03091a 100%);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: hidden;
+      position: relative;
+      padding: 16px;
+    }
+
+    /* Animated golden sparkles */
+    #sparkles {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Subtle viewfinder frame matching event visual */
+    .viewfinder {
+      position: fixed;
+      inset: 10px;
+      border: 1.5px solid rgba(0, 170, 255, 0.25);
+      border-radius: 18px;
+      pointer-events: none;
+      z-index: 1;
+      box-shadow: inset 0 0 24px rgba(0, 170, 255, 0.08);
+    }
+
+    .vf-badge {
+      position: fixed;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: rgba(255, 255, 255, 0.55);
+      z-index: 2;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .vf-rec { top: 18px; right: 22px; }
+    .vf-rec .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff3b3b;
+      box-shadow: 0 0 8px #ff3b3b;
+      animation: blink 1.6s infinite;
+    }
+    .vf-play { bottom: 18px; left: 22px; }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 520px;
+      position: relative;
+      z-index: 5;
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 0 4px;
+    }
+
+    .vtb-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .vtb-stripes {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 24px;
+    }
+    .vtb-stripes span {
+      display: block;
+      height: 3.5px;
+      background: var(--vtb-cyan);
+      border-radius: 2px;
+      transform: skewX(-18deg);
+      box-shadow: 0 0 8px var(--vtb-cyan-glow);
+    }
+    .vtb-stripes span:nth-child(2) { width: 88%; margin-left: 12%; }
+    .vtb-stripes span:nth-child(3) { width: 76%; margin-left: 24%; }
+
+    .vtb-wordmark {
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: 0.8px;
+    }
+
+    .event-tag {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: var(--gold-soft);
+      border: 1px solid rgba(245, 197, 66, 0.4);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(245, 197, 66, 0.08);
+    }
+
+    .card {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 24px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 170, 255, 0.12);
+    }
+
+    .screen { display: none; animation: fadeIn 0.3s ease; }
+    .screen.active { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 32px;
+      font-style: italic;
+      line-height: 1.1;
+      text-align: center;
+      background: linear-gradient(135deg, #ffffff 0%, #ffe28a 55%, #f5c542 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .hero-subtitle {
+      text-align: center;
+      font-size: 13px;
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      color: var(--vtb-cyan);
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .rule-box {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+    .rule-val {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 2px;
+    }
+    .rule-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .input-group {
+      margin-bottom: 16px;
+    }
+    .input-group label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      padding-left: 4px;
+    }
+    .input-group input {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(0, 170, 255, 0.35);
+      background: rgba(4, 12, 34, 0.75);
+      color: #fff;
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .input-group input:focus {
+      border-color: var(--vtb-cyan);
+      box-shadow: 0 0 0 3px rgba(0, 170, 255, 0.2);
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 15px 20px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0088ff 0%, #0052cc 100%);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 136, 255, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid rgba(245, 197, 66, 0.45);
+      border-radius: 12px;
+      background: rgba(245, 197, 66, 0.1);
+      color: var(--gold-soft);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    /* Quiz screen */
+    .quiz-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .q-counter strong { color: #fff; }
+
+    .timer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(0, 170, 255, 0.15);
+      border: 1px solid rgba(0, 170, 255, 0.4);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+    .timer-pill.warning {
+      background: rgba(255, 75, 75, 0.2);
+      border-color: #ff4b4b;
+      color: #ff9c9c;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--vtb-cyan), var(--gold));
+      width: 100%;
+      transition: width 0.1s linear;
+    }
+
+    .q-category {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--gold);
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    .q-text {
+      font-size: 18px;
+      line-height: 1.4;
+      font-weight: 600;
+      margin-bottom: 20px;
+      min-height: 54px;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+      font-size: 15px;
+      line-height: 1.35;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .option-btn:hover {
+      background: rgba(0, 170, 255, 0.12);
+      border-color: rgba(0, 170, 255, 0.5);
+    }
+    .option-btn.selected {
+      background: rgba(245, 197, 66, 0.22);
+      border-color: var(--gold);
+      transform: scale(0.99);
+    }
+    .option-letter {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(0, 170, 255, 0.2);
+      color: var(--vtb-cyan);
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .option-btn.selected .option-letter {
+      background: var(--gold);
+      color: #06122e;
+    }
+
+    .neutral-note {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 14px;
+      opacity: 0.8;
+    }
+
+    /* Result screen */
+    .result-badge {
+      text-align: center;
+      padding: 20px 14px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(0, 170, 255, 0.14), rgba(245, 197, 66, 0.12));
+      border: 1px solid rgba(245, 197, 66, 0.4);
+      margin: 16px 0 18px;
+    }
+    .result-score {
+      font-size: 46px;
+      font-weight: 900;
+      color: var(--gold);
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .result-name {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .result-stats {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .result-stats strong { color: #fff; }
+
+    .sync-status {
+      text-align: center;
+      font-size: 12px;
+      color: var(--vtb-cyan);
+      margin-bottom: 14px;
+      min-height: 18px;
+    }
+
+    /* Admin modal */
+    .admin-table-wrap {
+      max-height: 300px;
+      overflow-y: auto;
+      margin: 12px 0;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    th {
+      background: rgba(0, 170, 255, 0.15);
+      color: var(--gold-soft);
+      position: sticky;
+      top: 0;
+    }
+    .error-msg {
+      color: #ff8585;
+      font-size: 13px;
+      margin-top: 6px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sparkles"></canvas>
+  <div class="viewfinder"></div>
+  <div class="vf-badge vf-rec">REC <span class="dot"></span></div>
+  <div class="vf-badge vf-play">PLAY &#9654; 26.12.2026</div>
+
+  <div class="app-container">
+    <div class="brand-header">
+      <div class="vtb-logo" id="logoTrigger" title="Нажмите 5 раз для панели ведущего">
+        <div class="vtb-stripes">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="vtb-wordmark">ВТБ</div>
+      </div>
+      <div class="event-tag">Океан Холл • 2027</div>
+    </div>
+
+    <div class="card">
+      <!-- WELCOME SCREEN -->
+      <div class="screen active" id="screenWelcome">
+        <div class="hero-title">Классика вдохновляет</div>
+        <div class="hero-subtitle">Новогодний квиз</div>
+
+        <div class="rules-grid">
+          <div class="rule-box">
+            <div class="rule-val">25</div>
+            <div class="rule-lbl">вопросов о классике</div>
+          </div>
+          <div class="rule-box">
+            <div class="rule-val">30 сек</div>
+            <div class="rule-lbl">максимум на ответ</div>
+          </div>
+          <div class="rule-box">
+            <div class="rule-val">Топ</div>
+            <div class="rule-lbl">баллы + скорость</div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="playerName">Ваше имя и фамилия</label>
+          <input type="text" id="playerName" placeholder="Например: Анна Смирнова" autocomplete="name" maxlength="40" />
+          <div class="error-msg" id="nameError">Пожалуйста, введите имя для таблицы победителей</div>
+        </div>
+
+        <button class="btn-primary" id="btnStart">Начать квиз</button>
+        <div class="neutral-note">Правильные ответы не подсвечиваются — интрига сохраняется до награждения!</div>
+      </div>
+
+      <!-- QUIZ SCREEN -->
+      <div class="screen" id="screenQuiz">
+        <div class="quiz-meta">
+          <div class="q-counter">Вопрос <strong id="qCurrent">1</strong> из <strong>25</strong></div>
+          <div class="timer-pill" id="timerPill">&#9201; <span id="timerText">30.0</span> с</div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="timerBar"></div>
+        </div>
+
+        <div class="q-category" id="qCategory"></div>
+        <div class="q-text" id="qText"></div>
+        <div class="options-list" id="optionsList"></div>
+        <div class="neutral-note">Время ответа фиксируется автоматически</div>
+      </div>
+
+      <!-- RESULT SCREEN -->
+      <div class="screen" id="screenResult">
+        <div class="hero-title">Финиш!</div>
+        <div class="hero-subtitle">Ваш результат зафиксирован</div>
+
+        <div class="result-badge">
+          <div class="result-name" id="resName"></div>
+          <div class="result-score"><span id="resScore">0</span> / 25</div>
+          <div class="result-stats">
+            <div>Время: <strong id="resTime">0.0 с</strong></div>
+            <div>Среднее: <strong id="resAvg">0.0 с</strong></div>
+          </div>
+        </div>
+
+        <div class="sync-status" id="syncStatus"></div>
+        <p style="text-align:center; font-size:13px; color:var(--text-muted); line-height:1.45; margin-bottom:14px;">
+          Сохраните этот экран — итоги и награждение самого быстрого и точного знатока классики объявим со сцены!
+        </p>
+        <button class="btn-secondary" id="btnRestart">Пройти ещё раз (новый участник)</button>
+      </div>
+
+      <!-- ADMIN / LEADERBOARD SCREEN -->
+      <div class="screen" id="screenAdmin">
+        <div class="hero-subtitle" style="margin-bottom:6px;">Панель ведущего</div>
+        <h3 style="text-align:center; margin-bottom:10px; font-size:18px;">Локальный рейтинг устройства</h3>
+        <div class="admin-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Участник</th>
+                <th>Баллы</th>
+                <th>Время</th>
+              </tr>
+            </thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+        </div>
+        <button class="btn-primary" id="btnExportCsv" style="margin-bottom:8px;">Скачать CSV (Excel)</button>
+        <button class="btn-secondary" id="btnBackHome">Вернуться к квизу</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ОПЦИОНАЛЬНО: вставьте сюда URL вашего Google Apps Script Web App,
+    // чтобы результаты со всех смартфонов автоматически собирались в одну Google Таблицу.
+    // Если оставить пустым, квиз полностью работает автономно.
+    // =========================================================================
+    const GOOGLE_SCRIPT_URL = "";
+
+    const TIME_LIMIT_SEC = 30;
+
+    const QUESTIONS = [
+      // Блок 1. «Щелкунчик» и П. И. Чайковский
+      {
+        category: "«Щелкунчик» и П. И. Чайковский",
+        q: "Кто написал оригинальную сказку «Щелкунчик и Мышиный король», по которой П. И. Чайковский создал свой великий балет?",
+        options: ["Ганс Христиан Андерсен", "Эрнст Теодор Амадей Гофман", "Братья Гримм", "Шарль Перро"],
+        correct: 1
+      },
+      {
+        category: "«Щелкунчик» и П. И. Чайковский",
+        q: "В каком театре в декабре 1892 года состоялась мировая премьера балета «Щелкунчик»?",
+        options: ["Большой театр (Москва)", "Мариинский театр (Санкт-Петербург)", "Венская государственная опера", "Гранд-Опера (Париж)"],
+        correct: 1
+      },
+      {
+        category: "«Щелкунчик» и П. И. Чайковский",
+        q: "Какой редкий музыкальный инструмент Чайковский впервые в России использовал в «Щелкунчике» для волшебной партии Феи Драже?",
+        options: ["Клавесин", "Арфа", "Челеста", "Гусли"],
+        correct: 2
+      },
+      {
+        category: "«Щелкунчик» и П. И. Чайковский",
+        q: "Какое имя получила главная героиня Мари из сказки Гофмана в русской балетной традиции?",
+        options: ["Наташа", "Маша", "Лиза", "Алёнушка"],
+        correct: 1
+      },
+      {
+        category: "«Щелкунчик» и П. И. Чайковский",
+        q: "Какой знаменитый вальс является одним из главных хитов второго акта балета «Щелкунчик»?",
+        options: ["«Вальс цветов»", "«Вальс из „Метели“»", "«Школьный вальс»", "«Амурские волны»"],
+        correct: 0
+      },
+      // Блок 2. Знаменитые строчки и цитаты
+      {
+        category: "Знаменитые строчки",
+        q: "Кому принадлежат строки: «Мороз и солнце; день чудесный! Ещё ты дремлешь, друг прелестный...»?",
+        options: ["М. Ю. Лермонтов", "А. С. Пушкин", "С. А. Есенин", "Ф. И. Тютчев"],
+        correct: 1
+      },
+      {
+        category: "Знаменитые строчки",
+        q: "Кто автор крылатой фразы «Счастливые часов не наблюдают»?",
+        options: ["А. С. Грибоедов («Горе от ума»)", "И. А. Крылов", "А. П. Чехов", "Н. В. Гоголь"],
+        correct: 0
+      },
+      {
+        category: "Знаменитые строчки",
+        q: "Из какого знаменитого романа фраза «Рукописи не горят»?",
+        options: ["«Преступление и наказание»", "«Война и мир»", "«Мастер и Маргарита»", "«Евгений Онегин»"],
+        correct: 2
+      },
+      {
+        category: "Знаменитые строчки",
+        q: "Кто написал строки «Умом Россию не понять, аршином общим не измерить»?",
+        options: ["Н. А. Некрасов", "А. А. Фет", "Ф. И. Тютчев", "А. А. Блок"],
+        correct: 2
+      },
+      {
+        category: "Знаменитые строчки",
+        q: "Кто открыл свой роман фразой «Все счастливые семьи похожи друг на друга, каждая несчастливая семья несчастлива по-своему»?",
+        options: ["И. С. Тургенев", "Л. Н. Толстой («Анна Каренина»)", "Ф. М. Достоевский", "И. А. Гончаров"],
+        correct: 1
+      },
+      // Блок 3. География, Мурманск и хронология
+      {
+        category: "География и Мурманск",
+        q: "Кто из этих русских классиков родился ДАЛЬШЕ всех от города-героя Мурманска?",
+        options: ["А. С. Пушкин (Москва)", "Л. Н. Толстой (Тульская губерния)", "Н. В. Гоголь (Полтавская губерния)", "А. П. Чехов (Таганрог)"],
+        correct: 3
+      },
+      {
+        category: "География и Мурманск",
+        q: "А кто из этих великих деятелей родился БЛИЖЕ всех к Мурманску?",
+        options: ["М. В. Ломоносов (Архангельская губерния)", "А. С. Пушкин (Москва)", "И. С. Тургенев (Орёл)", "М. А. Булгаков (Киев)"],
+        correct: 0
+      },
+      {
+        category: "География и хронология",
+        q: "Кто из этих классиков русской литературы родился РАНЬШЕ всех?",
+        options: ["А. С. Пушкин", "М. Ю. Лермонтов", "Ф. М. Достоевский", "Л. Н. Толстой"],
+        correct: 0
+      },
+      {
+        category: "География и хронология",
+        q: "В каком городе родился композитор Пётр Ильич Чайковский?",
+        options: ["Санкт-Петербург", "Воткинск", "Казань", "Нижний Новгород"],
+        correct: 1
+      },
+      {
+        category: "География и хронология",
+        q: "Какой город-герой прославил в своих знаменитых «Рассказах» молодой офицер Лев Толстой?",
+        options: ["Новороссийск", "Смоленск", "Севастополь", "Керчь"],
+        correct: 2
+      },
+      // Блок 4. Неожиданные факты и привычки классиков
+      {
+        category: "Факты о классиках",
+        q: "Какое современное для своего времени хобби Лев Николаевич Толстой освоил в 67 лет?",
+        options: ["Игра в большой теннис", "Езда на велосипеде", "Подводное плавание", "Воздухоплавание на шаре"],
+        correct: 1
+      },
+      {
+        category: "Факты о классиках",
+        q: "Какие необычные «аптечные» клички носили две любимые таксы Антона Павловича Чехова?",
+        options: ["Бром Исаевич и Хина Марковна", "Аспирин и Валидол", "Шерлок и Ватсон", "Каштанка и Муму"],
+        correct: 0
+      },
+      {
+        category: "Факты о классиках",
+        q: "Какое блюдо Александр Сергеевич Пушкин особенно любил и мог съесть за один раз до 30 штук?",
+        options: ["Пельмени", "Розовые блины (со свекольным соком)", "Пирожки с капустой", "Сырники"],
+        correct: 1
+      },
+      {
+        category: "Факты о классиках",
+        q: "Кто из классиков в молодости публиковал юмористические рассказы под псевдонимом «Антоша Чехонте»?",
+        options: ["Н. В. Гоголь", "А. П. Чехов", "М. М. Зощенко", "И. А. Крылов"],
+        correct: 1
+      },
+      {
+        category: "Факты о классиках",
+        q: "Кто из русских писателей был одновременно блестящим дипломатом и автором знаменитого вальса?",
+        options: ["Ф. М. Достоевский", "А. С. Грибоедов", "И. А. Гончаров", "Н. А. Некрасов"],
+        correct: 1
+      },
+      // Блок 5. Классика, музыка и Новый год
+      {
+        category: "Классика и Новый год",
+        q: "В каком произведении Н. В. Гоголя кузнец Вакула отправляется в Петербург за черевичками для Оксаны?",
+        options: ["«Шинель»", "«Ночь перед Рождеством»", "«Ревизор»", "«Вий»"],
+        correct: 1
+      },
+      {
+        category: "Классика и Новый год",
+        q: "В какой стране по сюжету сказки Гофмана происходит действие «Щелкунчика» в рождественскую ночь?",
+        options: ["Франция", "Германия", "Австрия", "Швейцария"],
+        correct: 1
+      },
+      {
+        category: "Классика и Новый год",
+        q: "Какой праздничный напиток чаще всего упоминается в стихах Пушкина как символ веселья и вдохновения?",
+        options: ["Глинтвейн", "Шампанское", "Сидр", "Квас"],
+        correct: 1
+      },
+      {
+        category: "Классика и Новый год",
+        q: "Какое время года было самым любимым и творчески плодотворным для А. С. Пушкина (знаменитая «Болдинская...»)?",
+        options: ["Зима", "Весна", "Лето", "Осень"],
+        correct: 3
+      },
+      {
+        category: "Классика и Новый год",
+        q: "Какой русский композитор, помимо «Щелкунчика», подарил миру балеты «Лебединое озеро» и «Спящая красавица»?",
+        options: ["П. И. Чайковский", "С. В. Рахманинов", "М. И. Глинка", "Н. А. Римский-Корсаков"],
+        correct: 0
+      }
+    ];
+
+    const LETTERS = ["A", "B", "C", "D"];
+    let playerName = "";
+    let currentIndex = 0;
+    let score = 0;
+    let totalTimeMs = 0;
+    let questionStartTime = 0;
+    let timerInterval = null;
+    let isLocked = false;
+
+    const screens = {
+      welcome: document.getElementById("screenWelcome"),
+      quiz: document.getElementById("screenQuiz"),
+      result: document.getElementById("screenResult"),
+      admin: document.getElementById("screenAdmin")
+    };
+
+    function showScreen(name) {
+      Object.values(screens).forEach(s => s.classList.remove("active"));
+      screens[name].classList.add("active");
+    }
+
+    function startQuiz() {
+      const input = document.getElementById("playerName");
+      const err = document.getElementById("nameError");
+      const val = input.value.trim();
+      if (!val) {
+        err.style.display = "block";
+        input.focus();
+        return;
+      }
+      err.style.display = "none";
+      playerName = val;
+      currentIndex = 0;
+      score = 0;
+      totalTimeMs = 0;
+      showScreen("quiz");
+      renderQuestion();
+    }
+
+    function renderQuestion() {
+      clearInterval(timerInterval);
+      isLocked = false;
+
+      const item = QUESTIONS[currentIndex];
+      document.getElementById("qCurrent").textContent = currentIndex + 1;
+      document.getElementById("qCategory").textContent = item.category;
+      document.getElementById("qText").textContent = item.q;
+
+      const list = document.getElementById("optionsList");
+      list.innerHTML = "";
+      item.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.innerHTML = `<span class="option-letter">${LETTERS[idx]}</span><span>${optText}</span>`;
+        btn.addEventListener("click", () => handleAnswer(idx, btn));
+        list.appendChild(btn);
+      });
+
+      const timerPill = document.getElementById("timerPill");
+      const timerText = document.getElementById("timerText");
+      const timerBar = document.getElementById("timerBar");
+      timerPill.classList.remove("warning");
+      timerBar.style.width = "100%";
+      timerText.textContent = TIME_LIMIT_SEC.toFixed(1);
+
+      questionStartTime = performance.now();
+      timerInterval = setInterval(() => {
+        const elapsedSec = (performance.now() - questionStartTime) / 1000;
+        const leftSec = Math.max(0, TIME_LIMIT_SEC - elapsedSec);
+        timerText.textContent = leftSec.toFixed(1);
+        timerBar.style.width = `${(leftSec / TIME_LIMIT_SEC) * 100}%`;
+        if (leftSec <= 7) timerPill.classList.add("warning");
+
+        if (leftSec <= 0) {
+          clearInterval(timerInterval);
+          handleTimeout();
+        }
+      }, 100);
+    }
+
+    function handleAnswer(selectedIndex, btnElement) {
+      if (isLocked) return;
+      isLocked = true;
+      clearInterval(timerInterval);
+
+      const elapsedMs = Math.min(TIME_LIMIT_SEC * 1000, performance.now() - questionStartTime);
+      totalTimeMs += elapsedMs;
+
+      if (selectedIndex === QUESTIONS[currentIndex].correct) {
+        score++;
+      }
+
+      // Нейтральная подсветка выбора без раскрытия правильного ответа
+      btnElement.classList.add("selected");
+
+      setTimeout(() => {
+        nextStep();
+      }, 320);
+    }
+
+    function handleTimeout() {
+      if (isLocked) return;
+      isLocked = true;
+      totalTimeMs += TIME_LIMIT_SEC * 1000;
+      nextStep();
+    }
+
+    function nextStep() {
+      currentIndex++;
+      if (currentIndex < QUESTIONS.length) {
+        renderQuestion();
+      } else {
+        finishQuiz();
+      }
+    }
+
+    function finishQuiz() {
+      clearInterval(timerInterval);
+      const totalSec = (totalTimeMs / 1000).toFixed(1);
+      const avgSec = (totalTimeMs / 1000 / QUESTIONS.length).toFixed(1);
+
+      document.getElementById("resName").textContent = playerName;
+      document.getElementById("resScore").textContent = score;
+      document.getElementById("resTime").textContent = `${totalSec} с`;
+      document.getElementById("resAvg").textContent = `${avgSec} с`;
+
+      const record = {
+        name: playerName,
+        score: score,
+        totalTimeSec: Number(totalSec),
+        avgTimeSec: Number(avgSec),
+        timestamp: new Date().toLocaleTimeString("ru-RU")
+      };
+
+      saveLocalResult(record);
+      sendToGoogleSheet(record);
+      showScreen("result");
+    }
+
+    function saveLocalResult(record) {
+      const key = "vtb_klassika_quiz_2027";
+      const list = JSON.parse(localStorage.getItem(key) || "[]");
+      list.push(record);
+      localStorage.setItem(key, JSON.stringify(list));
+    }
+
+    function sendToGoogleSheet(record) {
+      const statusEl = document.getElementById("syncStatus");
+      if (!GOOGLE_SCRIPT_URL) {
+        statusEl.textContent = "Результат сохранён на устройстве";
+        return;
+      }
+      statusEl.textContent = "Отправка результата в таблицу...";
+      fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record)
+      })
+        .then(() => { statusEl.textContent = "Результат отправлен ведущему ✓"; })
+        .catch(() => { statusEl.textContent = "Сохранено локально (проверьте сеть)"; });
+    }
+
+    // Admin leaderboard
+    function renderAdminTable() {
+      const key = "vtb_klassika_quiz_2027";
+      const list = JSON.parse(localStorage.getItem(key) || "[]");
+      list.sort((a, b) => (b.score - a.score) || (a.totalTimeSec - b.totalTimeSec));
+
+      const tbody = document.getElementById("adminTableBody");
+      tbody.innerHTML = list.length
+        ? list.map((r, i) => `
+            <tr>
+              <td>${i + 1}</td>
+              <td>${r.name}</td>
+              <td><strong>${r.score}</strong> / 25</td>
+              <td>${r.totalTimeSec} с</td>
+            </tr>`).join("")
+        : `<tr><td colspan="4" style="text-align:center;color:#9ab;">Пока нет результатов</td></tr>`;
+    }
+
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const list = JSON.parse(localStorage.getItem("vtb_klassika_quiz_2027") || "[]");
+      list.sort((a, b) => (b.score - a.score) || (a.totalTimeSec - b.totalTimeSec));
+      const header = "Место;Участник;Баллы;Общее время (с);Среднее (с);Время финиша\n";
+      const rows = list.map((r, i) => `${i + 1};${r.name};${r.score};${r.totalTimeSec};${r.avgTimeSec};${r.timestamp}`).join("\n");
+      const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "vtb_klassika_results.csv";
+      a.click();
+    });
+
+    // 5 taps on VTB logo opens Admin screen
+    let logoTaps = 0;
+    let logoTimer = null;
+    document.getElementById("logoTrigger").addEventListener("click", () => {
+      logoTaps++;
+      clearTimeout(logoTimer);
+      logoTimer = setTimeout(() => { logoTaps = 0; }, 1200);
+      if (logoTaps >= 5) {
+        logoTaps = 0;
+        renderAdminTable();
+        showScreen("admin");
+      }
+    });
+
+    if (new URLSearchParams(window.location.search).get("admin") === "1") {
+      renderAdminTable();
+      showScreen("admin");
+    }
+
+    document.getElementById("btnStart").addEventListener("click", startQuiz);
+    document.getElementById("playerName").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") startQuiz();
+    });
+    document.getElementById("btnRestart").addEventListener("click", () => {
+      document.getElementById("playerName").value = "";
+      showScreen("welcome");
+    });
+    document.getElementById("btnBackHome").addEventListener("click", () => showScreen("welcome"));
+
+    // Golden sparkles background animation
+    const canvas = document.getElementById("sparkles");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    for (let i = 0; i < 45; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2 + 0.6,
+        vy: Math.random() * 0.4 + 0.15,
+        vx: (Math.random() - 0.5) * 0.25,
+        alpha: Math.random() * 0.7 + 0.2
+      });
+    }
+
+    function animateSparkles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.y += p.vy;
+        p.x += p.vx;
+        if (p.y > canvas.height) { p.y = -5; p.x = Math.random() * canvas.width; }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(245, 197, 66, ${p.alpha})`;
+        ctx.fill();
+      });
+      requestAnimationFrame(animateSparkles);
+    }
+    animateSparkles();
+  </script>
+</body>
+</html>
